@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema de Inventario — Acueducto</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+:root {
+  --bg:#F4F1EC;--bg2:#EAE6DF;--border:#D6D0C8;--text:#1A1714;--text2:#6B6560;
+  --accent:#1B5E8C;--accent2:#0D3F61;--red:#C0392B;--red-bg:#FDECEA;
+  --green:#1A7A4A;--green-bg:#E8F5EE;--yellow:#B45309;--yellow-bg:#FEF3C7;
+  --mono:'IBM Plex Mono',monospace;--sans:'IBM Plex Sans',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100vh;}
+
+.header{background:var(--accent);color:#fff;padding:13px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid var(--accent2);}
+.header-title{font-family:var(--mono);font-size:14px;font-weight:600;letter-spacing:.03em;}
+.header-sub{font-size:11px;opacity:.7;margin-top:2px;}
+.live-pill{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;background:rgba(255,255,255,.15);padding:4px 11px;border-radius:20px;white-space:nowrap;}
+.live-dot{width:7px;height:7px;border-radius:50%;animation:pulse 1.5s infinite;}
+.dot-ok{background:#4ADE80;}.dot-err{background:#F87171;}.dot-loading{background:#FCD34D;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+.nav{display:flex;background:var(--bg2);border-bottom:1px solid var(--border);overflow-x:auto;}
+.nav-btn{flex:1;min-width:80px;padding:11px 6px;font-size:12px;font-weight:700;font-family:var(--mono);background:none;border:none;cursor:pointer;color:var(--text2);border-bottom:3px solid transparent;transition:all .15s;letter-spacing:.02em;white-space:nowrap;}
+.nav-btn.active{color:var(--accent);border-bottom-color:var(--accent);background:var(--bg);}
+
+.panel{display:none;padding:16px;max-width:900px;margin:0 auto;}
+.panel.active{display:block;}
+
+.loading-overlay{display:none;position:fixed;inset:0;background:rgba(244,241,236,.85);z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-family:var(--mono);font-size:13px;color:var(--text2);}
+.loading-overlay.show{display:flex;}
+.spinner{width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* PLANTA */
+.tipo-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
+.tipo-btn{padding:12px;border:2px solid var(--border);border-radius:6px;font-size:13px;font-weight:700;font-family:var(--mono);cursor:pointer;background:var(--bg2);color:var(--text2);transition:all .15s;display:flex;align-items:center;justify-content:center;gap:7px;}
+.tipo-btn:hover{border-color:var(--accent);color:var(--accent);}
+.tipo-btn.sel-salida{background:var(--red-bg);border-color:var(--red);color:var(--red);}
+.tipo-btn.sel-entrada{background:var(--green-bg);border-color:var(--green);color:var(--green);}
+
+.fgroup{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}
+.fgroup label{font-size:11px;color:var(--text2);font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;}
+.fgroup select,.fgroup input,.fgroup textarea{padding:9px 11px;border:1px solid var(--border);border-radius:5px;font-size:14px;background:#fff;color:var(--text);width:100%;font-family:var(--sans);}
+.fgroup select:focus,.fgroup input:focus{outline:2px solid var(--accent);border-color:var(--accent);}
+
+.stock-info{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px;color:var(--text2);}
+.stock-pill{display:inline-flex;align-items:center;padding:3px 10px;border-radius:4px;font-size:12px;font-weight:700;font-family:var(--mono);}
+.pill-ok{background:var(--green-bg);color:var(--green);}
+.pill-bajo{background:var(--yellow-bg);color:var(--yellow);}
+.pill-critico{background:var(--red-bg);color:var(--red);}
+.pill-vacio{background:var(--bg2);color:var(--text2);}
+
+.alerta-inline{display:none;padding:8px 12px;border-radius:5px;background:var(--yellow-bg);border:1px solid #FCD34D;color:var(--yellow);font-size:13px;margin-bottom:12px;align-items:center;gap:7px;font-weight:500;}
+.alerta-inline.show{display:flex;}
+
+.btn-reg{width:100%;padding:12px;border-radius:5px;border:none;font-size:14px;font-weight:700;font-family:var(--mono);cursor:pointer;background:var(--accent);color:#fff;transition:all .15s;letter-spacing:.04em;text-transform:uppercase;}
+.btn-reg:hover{background:var(--accent2);}
+.btn-reg:disabled{background:var(--bg2);color:var(--text2);cursor:not-allowed;}
+.btn-secondary{width:100%;padding:11px;border-radius:5px;border:1.5px solid var(--accent);font-size:13px;font-weight:700;font-family:var(--mono);cursor:pointer;background:transparent;color:var(--accent);transition:all .15s;letter-spacing:.03em;text-transform:uppercase;margin-top:8px;}
+.btn-secondary:hover{background:var(--accent);color:#fff;}
+
+.divider{display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--text2);font-size:11px;font-family:var(--mono);font-weight:700;letter-spacing:.05em;}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border);}
+
+/* NUEVO ELEMENTO */
+.nuevo-form{background:#fff;border:1.5px dashed var(--accent);border-radius:8px;padding:16px;margin-bottom:14px;display:none;}
+.nuevo-form.show{display:block;}
+.nuevo-form-title{font-size:12px;font-weight:700;font-family:var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px;display:flex;align-items:center;gap:6px;}
+
+.hist-hdr{font-size:11px;color:var(--text2);font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;margin:1.2rem 0 10px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:6px;}
+.mov-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);}
+.mbadge{font-size:11px;font-weight:700;font-family:var(--mono);padding:3px 9px;border-radius:4px;white-space:nowrap;}
+.bs{background:var(--red-bg);color:var(--red);}
+.be{background:var(--green-bg);color:var(--green);}
+.bn{background:#EDE9FE;color:#5B21B6;}
+.minfo{flex:1;min-width:0;}
+.mmat{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mcat{font-size:11px;color:var(--text2);margin-top:2px;font-family:var(--mono);}
+.mcant{font-size:14px;font-weight:700;font-family:var(--mono);white-space:nowrap;}
+.mcant.neg{color:var(--red);}
+.mcant.pos{color:var(--green);}
+.empty{text-align:center;padding:2rem;color:var(--text2);font-size:13px;font-family:var(--mono);}
+
+/* INVENTARIO */
+.inv-toolbar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center;}
+.inv-search{flex:1;min-width:180px;padding:8px 12px;border:1px solid var(--border);border-radius:5px;font-size:13px;background:#fff;color:var(--text);}
+.inv-search:focus{outline:2px solid var(--accent);}
+.cat-filter{display:flex;gap:5px;flex-wrap:wrap;}
+.cf-btn{font-size:11px;font-family:var(--mono);padding:4px 10px;border-radius:4px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text2);font-weight:700;}
+.cf-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+
+.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;}
+.inv-card{background:#fff;border:1px solid var(--border);border-radius:7px;padding:13px 14px;transition:box-shadow .15s;}
+.inv-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.08);}
+.inv-card-name{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;line-height:1.3;}
+.inv-card-cat{font-size:10px;font-family:var(--mono);font-weight:700;padding:2px 7px;border-radius:3px;display:inline-block;margin-bottom:8px;}
+.inv-card-stock{display:flex;align-items:baseline;gap:5px;}
+.inv-card-num{font-size:24px;font-weight:700;font-family:var(--mono);line-height:1;}
+.inv-card-unit{font-size:11px;color:var(--text2);}
+.inv-card.stock-cero .inv-card-num{color:var(--red);}
+.inv-card.stock-bajo .inv-card-num{color:var(--yellow);}
+.inv-card.stock-ok .inv-card-num{color:var(--green);}
+.inv-resumen{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;}
+.inv-stat{background:#fff;border:1px solid var(--border);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:12px;color:var(--text2);}
+.inv-stat strong{display:block;font-size:20px;font-weight:700;color:var(--text);line-height:1;margin-bottom:2px;}
+
+/* OFICINA */
+.config-row{display:flex;align-items:center;gap:10px;margin-bottom:14px;background:var(--bg2);padding:10px 13px;border-radius:6px;border:1px solid var(--border);}
+.config-row label{font-size:12px;font-weight:700;font-family:var(--mono);color:var(--text2);white-space:nowrap;}
+.config-row input{width:60px;padding:5px 8px;border:1px solid var(--border);border-radius:4px;font-size:13px;font-family:var(--mono);text-align:center;background:#fff;}
+.config-row span{font-size:12px;color:var(--text2);}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:1.2rem;}
+.mcard{background:#fff;border:1px solid var(--border);border-radius:6px;padding:13px 15px;}
+.mlabel{font-size:11px;color:var(--text2);font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px;}
+.mval{font-size:24px;font-weight:700;font-family:var(--mono);line-height:1;}
+.msub{font-size:11px;color:var(--text2);margin-top:2px;}
+.sec-title{font-size:11px;color:var(--text2);font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;display:flex;align-items:center;gap:7px;border-bottom:1px solid var(--border);padding-bottom:6px;margin-top:1rem;}
+.bar-container{margin-bottom:.5rem;}
+.bar-item{margin-bottom:9px;}
+.bar-label{font-size:12px;color:var(--text2);margin-bottom:3px;display:flex;justify-content:space-between;font-family:var(--mono);}
+.bar-track{height:7px;background:var(--bg2);border-radius:3px;overflow:hidden;}
+.bar-fill-s{height:100%;background:var(--red);border-radius:3px;transition:width .5s;}
+.bar-fill-e{height:100%;background:var(--green);border-radius:3px;transition:width .5s;}
+.filtros{display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap;}
+.fbtn{font-size:12px;font-family:var(--mono);padding:4px 12px;border-radius:4px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text2);font-weight:700;}
+.fbtn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+.tabla{width:100%;border-collapse:collapse;font-size:12px;}
+.tabla th{text-align:left;font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;padding:7px 9px;border-bottom:2px solid var(--border);font-family:var(--mono);}
+.tabla td{padding:8px 9px;border-bottom:1px solid var(--border);}
+.tabla tr:hover td{background:var(--bg2);}
+
+/* ALERTAS */
+.alerta-item{display:flex;align-items:center;gap:9px;padding:9px 13px;border-radius:5px;margin-bottom:7px;font-size:13px;}
+.alerta-critica{background:var(--red-bg);border:1px solid #F87171;color:#7F1D1D;}
+.alerta-baja{background:var(--yellow-bg);border:1px solid #FCD34D;color:var(--yellow);}
+.alerta-item strong{font-weight:700;font-family:var(--mono);}
+
+.cat-pill{font-size:10px;padding:2px 7px;border-radius:3px;font-weight:700;font-family:var(--mono);display:inline-block;}
+.cat-0{background:#EDE9FE;color:#5B21B6;}
+.cat-1{background:#DBEAFE;color:#1E40AF;}
+.cat-2{background:#FCE7F3;color:#831843;}
+.cat-3{background:#D1FAE5;color:#065F46;}
+
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(80px);padding:10px 20px;border-radius:5px;font-size:13px;font-weight:700;font-family:var(--mono);transition:transform .3s;z-index:9999;white-space:nowrap;pointer-events:none;}
+.toast.show{transform:translateX(-50%) translateY(0);}
+.toast.ok{background:var(--accent);color:#fff;}
+.toast.err{background:var(--red);color:#fff;}
+.toast.warn{background:#D97706;color:#fff;}
+#badge-alertas{background:var(--red);color:#fff;border-radius:20px;font-size:10px;font-family:var(--mono);padding:1px 7px;margin-left:3px;display:none;}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="header-title">SISTEMA DE INVENTARIO</div>
+    <div class="header-sub" id="header-sub">Conectando con Google Sheets...</div>
+  </div>
+  <div class="live-pill"><span class="live-dot dot-loading" id="live-dot"></span><span id="live-txt">CARGANDO</span></div>
+</div>
+
+<div class="nav">
+  <button class="nav-btn active" onclick="showPanel('planta')" id="nb-planta">🔧 PLANTA</button>
+  <button class="nav-btn" onclick="showPanel('inventario')" id="nb-inventario">📦 INVENTARIO</button>
+  <button class="nav-btn" onclick="showPanel('oficina')" id="nb-oficina">📊 OFICINA</button>
+  <button class="nav-btn" onclick="showPanel('alertas')" id="nb-alertas">🔔 ALERTAS<span id="badge-alertas">0</span></button>
+</div>
+
+<div class="loading-overlay" id="loading"><div class="spinner"></div><span id="loading-txt">Cargando inventario...</span></div>
+
+<!-- PLANTA -->
+<div class="panel active" id="panel-planta">
+  <div class="tipo-row">
+    <button class="tipo-btn" id="btn-salida" onclick="selTipo('salida')">↑ SALIDA</button>
+    <button class="tipo-btn" id="btn-entrada" onclick="selTipo('entrada')">↓ ENTRADA</button>
+  </div>
+  <div class="fgroup">
+    <label>Categoría</label>
+    <select id="sel-cat" onchange="filtrarMateriales()">
+      <option value="">Todas las categorías</option>
+      <option>Accesorios Planta</option>
+      <option>Activos Planta</option>
+      <option>Muebles y Enseres</option>
+      <option>Laboratorio</option>
+    </select>
+  </div>
+  <div class="fgroup">
+    <label>Material / Elemento</label>
+    <select id="sel-material" onchange="updateStock()"><option value="">— Seleccionar —</option></select>
+    <div class="stock-info" id="stock-info" style="display:none">
+      <span>Stock actual:</span><span class="stock-pill" id="stock-pill"></span>
+    </div>
+  </div>
+  <div class="alerta-inline" id="alerta-inline">⚠️ <span id="alerta-inline-txt"></span></div>
+  <div class="fgroup">
+    <label>Cantidad</label>
+    <input type="number" id="inp-cantidad" min="1" value="1">
+  </div>
+  <button class="btn-reg" onclick="registrar()" id="btn-reg">REGISTRAR MOVIMIENTO</button>
+
+  <div class="divider">¿ELEMENTO NUEVO?</div>
+
+  <button class="btn-secondary" onclick="toggleNuevo()">+ AGREGAR NUEVO ELEMENTO</button>
+
+  <div class="nuevo-form" id="nuevo-form">
+    <div class="nuevo-form-title">➕ Nuevo elemento al inventario</div>
+    <div class="fgroup">
+      <label>Nombre del elemento</label>
+      <input type="text" id="nuevo-nombre" placeholder="Ej: Válvula de 2 pulgadas">
+    </div>
+    <div class="fgroup">
+      <label>Categoría</label>
+      <select id="nuevo-cat">
+        <option value="Accesorios Planta">Accesorios Planta</option>
+        <option value="Activos Planta">Activos Planta</option>
+        <option value="Muebles y Enseres">Muebles y Enseres</option>
+        <option value="Laboratorio">Laboratorio</option>
+      </select>
+    </div>
+    <div class="fgroup">
+      <label>Cantidad inicial</label>
+      <input type="number" id="nuevo-cantidad" min="0" value="0">
+    </div>
+    <button class="btn-reg" onclick="agregarNuevo()" style="margin-top:4px">AGREGAR AL INVENTARIO</button>
+  </div>
+
+  <div class="hist-hdr"><span>Últimos movimientos</span><span id="count-movs" style="font-size:11px"></span></div>
+  <div id="hist-planta"><div class="empty">Cargando...</div></div>
+</div>
+
+<!-- INVENTARIO -->
+<div class="panel" id="panel-inventario">
+  <div class="inv-resumen">
+    <div class="inv-stat"><strong id="inv-total">—</strong>elementos</div>
+    <div class="inv-stat"><strong id="inv-cero" style="color:var(--red)">—</strong>sin stock</div>
+    <div class="inv-stat"><strong id="inv-bajo" style="color:var(--yellow)">—</strong>stock bajo</div>
+  </div>
+  <div class="inv-toolbar">
+    <input type="text" class="inv-search" id="inv-search" placeholder="Buscar elemento..." oninput="renderInventario()">
+  </div>
+  <div class="cat-filter" style="margin-bottom:12px">
+    <button class="cf-btn active" onclick="setInvCat('')" id="ic-">TODOS</button>
+    <button class="cf-btn" onclick="setInvCat('Accesorios Planta')" id="ic-Accesorios Planta">ACCESORIOS</button>
+    <button class="cf-btn" onclick="setInvCat('Activos Planta')" id="ic-Activos Planta">ACTIVOS</button>
+    <button class="cf-btn" onclick="setInvCat('Muebles y Enseres')" id="ic-Muebles y Enseres">MUEBLES</button>
+    <button class="cf-btn" onclick="setInvCat('Laboratorio')" id="ic-Laboratorio">LABORATORIO</button>
+  </div>
+  <div class="inv-grid" id="inv-grid"><div class="empty">Cargando inventario...</div></div>
+</div>
+
+<!-- OFICINA -->
+<div class="panel" id="panel-oficina">
+  <div class="config-row">
+    <label>🔔 Alerta stock bajo:</label>
+    <input type="number" id="inp-umbral" min="1" value="5" onchange="recalcAlertas()">
+    <span>unidades o menos</span>
+  </div>
+  <div class="metrics">
+    <div class="mcard"><div class="mlabel">Salidas</div><div class="mval" id="m-salidas" style="color:var(--red)">—</div><div class="msub">unidades</div></div>
+    <div class="mcard"><div class="mlabel">Entradas</div><div class="mval" id="m-entradas" style="color:var(--green)">—</div><div class="msub">unidades</div></div>
+    <div class="mcard"><div class="mlabel">Movimientos</div><div class="mval" id="m-movs">—</div><div class="msub">registros</div></div>
+  </div>
+  <div class="sec-title"><span class="live-dot dot-ok"></span> Materiales más movidos</div>
+  <div class="bar-container" id="bar-chart"><div class="empty">Sin datos aún</div></div>
+  <div class="sec-title"><span class="live-dot dot-ok"></span> Historial</div>
+  <div class="filtros">
+    <button class="fbtn active" onclick="setFiltro('todos')" id="f-todos">TODOS</button>
+    <button class="fbtn" onclick="setFiltro('salida')" id="f-salida">SALIDAS</button>
+    <button class="fbtn" onclick="setFiltro('entrada')" id="f-entrada">ENTRADAS</button>
+    <button class="fbtn" onclick="setFiltro('nuevo')" id="f-nuevo">NUEVOS</button>
+  </div>
+  <div id="tabla-wrapper"><div class="empty">Sin movimientos aún</div></div>
+</div>
+
+<!-- ALERTAS -->
+<div class="panel" id="panel-alertas">
+  <div class="config-row">
+    <label>🔔 Umbral:</label>
+    <input type="number" id="inp-umbral2" min="1" value="5" onchange="sincUmbral(2)">
+    <span>unidades o menos</span>
+  </div>
+  <div class="sec-title">🚨 Sin stock (crítico)</div>
+  <div id="lista-criticos"><div class="empty">Sin ítems críticos ✓</div></div>
+  <div class="sec-title">⚠️ Stock bajo</div>
+  <div id="lista-bajos"><div class="empty">Sin ítems en alerta ✓</div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbwlee2I3NlDZvPHljFii02HtjpyfoStDk-i8jLUkpyzIr7mBXQpL0wIphi1rO1-Gelg/exec';
+const CATEGORIAS = ['Accesorios Planta','Activos Planta','Muebles y Enseres','Laboratorio'];
+const CAT_COLORS = ['cat-0','cat-1','cat-2','cat-3'];
+
+let stock = {};
+let movimientos = [];
+let tipoSel = null;
+let filtroActual = 'todos';
+let invCatActual = '';
+let umbral = 5;
+
+window.onload = () => { cargarDatos(); };
+
+async function apiFetch(params) {
+  const url = API_URL + '?' + new URLSearchParams(params);
+  const res = await fetch(url);
+  return await res.json();
+}
+
+async function apiPost(data) {
+  const res = await fetch(API_URL, { method:'POST', body: JSON.stringify(data) });
+  return await res.json();
+}
+
+async function cargarDatos() {
+  setStatus('loading');
+  showLoading('Cargando inventario...');
+  try {
+    const [rStock, rMovs] = await Promise.all([
+      apiFetch({action:'getStock'}),
+      apiFetch({action:'getMovimientos'})
+    ]);
+    if (rStock && rStock.ok) { stock = rStock.stock; setStatus('ok'); }
+    if (rMovs && rMovs.ok) { movimientos = rMovs.movimientos || []; }
+    filtrarMateriales();
+    renderHistPlanta();
+    recalcAlertas();
+    if (document.getElementById('panel-inventario').classList.contains('active')) renderInventario();
+  } catch(e) {
+    setStatus('error');
+    showToast('Error al conectar','err');
+  }
+  hideLoading();
+}
+
+function setStatus(s) {
+  const dot = document.getElementById('live-dot');
+  const txt = document.getElementById('live-txt');
+  const sub = document.getElementById('header-sub');
+  if (s==='ok') { dot.className='live-dot dot-ok'; txt.textContent='EN LÍNEA'; sub.textContent='Conectado con Google Sheets ✓'; }
+  else if (s==='error') { dot.className='live-dot dot-err'; txt.textContent='ERROR'; sub.textContent='Sin conexión'; }
+  else { dot.className='live-dot dot-loading'; txt.textContent='CARGANDO'; sub.textContent='Sincronizando...'; }
+}
+
+function showLoading(txt) { document.getElementById('loading-txt').textContent=txt||'Procesando...'; document.getElementById('loading').classList.add('show'); }
+function hideLoading() { document.getElementById('loading').classList.remove('show'); }
+
+function showPanel(p) {
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(x=>x.classList.remove('active'));
+  document.getElementById('panel-'+p).classList.add('active');
+  document.getElementById('nb-'+p).classList.add('active');
+  if (p==='oficina') renderOficina();
+  if (p==='alertas') renderAlertas();
+  if (p==='inventario') renderInventario();
+}
+
+function filtrarMateriales() {
+  const catSel = document.getElementById('sel-cat').value;
+  const sel = document.getElementById('sel-material');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">— Seleccionar —</option>';
+  Object.keys(stock).filter(n => !catSel || stock[n]?.cat===catSel).sort().forEach(n => {
+    const o = document.createElement('option');
+    o.value=n; o.textContent=n;
+    sel.appendChild(o);
+  });
+  if (prev) sel.value = prev;
+  updateStock();
+}
+
+function selTipo(t) {
+  tipoSel=t;
+  document.getElementById('btn-salida').className='tipo-btn'+(t==='salida'?' sel-salida':'');
+  document.getElementById('btn-entrada').className='tipo-btn'+(t==='entrada'?' sel-entrada':'');
+  updateStock();
+}
+
+function updateStock() {
+  const mat=document.getElementById('sel-material').value;
+  const si=document.getElementById('stock-info');
+  const ai=document.getElementById('alerta-inline');
+  if(!mat){si.style.display='none';ai.classList.remove('show');return;}
+  const s=stock[mat]?.cant??0;
+  si.style.display='flex';
+  const pill=document.getElementById('stock-pill');
+  if(s===0){pill.className='stock-pill pill-vacio';pill.textContent='0 — Sin stock';}
+  else if(s<=Math.floor(umbral*0.4)){pill.className='stock-pill pill-critico';pill.textContent=s+' — Crítico';}
+  else if(s<=umbral){pill.className='stock-pill pill-bajo';pill.textContent=s+' — Stock bajo';}
+  else{pill.className='stock-pill pill-ok';pill.textContent=s+' unidades';}
+  if(tipoSel==='salida'&&s<=umbral&&s>0){ai.classList.add('show');document.getElementById('alerta-inline-txt').textContent='Stock bajo: solo quedan '+s+' unidades.';}
+  else ai.classList.remove('show');
+}
+
+async function registrar() {
+  const mat=document.getElementById('sel-material').value;
+  const cant=parseInt(document.getElementById('inp-cantidad').value)||0;
+  if(!tipoSel){showToast('Selecciona SALIDA o ENTRADA','err');return;}
+  if(!mat){showToast('Selecciona un material','err');return;}
+  if(cant<=0){showToast('La cantidad debe ser mayor a 0','err');return;}
+  const s=stock[mat]?.cant??0;
+  if(tipoSel==='salida'&&cant>s){showToast('Stock insuficiente ('+s+' disponibles)','err');return;}
+  document.getElementById('btn-reg').disabled=true;
+  showLoading('Registrando movimiento...');
+  try {
+    const res=await apiPost({action:'registrar',tipo:tipoSel,material:mat,categoria:stock[mat]?.cat||'',cantidad:cant});
+    if(res&&res.ok){
+      stock[mat].cant=res.nuevoStock;
+      movimientos.unshift({id:res.id,tipo:tipoSel,material:mat,cantidad:cant,hora:fmtHora(new Date()),fecha:fmtFecha(new Date()),cat:stock[mat]?.cat||''});
+      updateStock();renderHistPlanta();recalcAlertas();
+      document.getElementById('inp-cantidad').value=1;
+      const ns=res.nuevoStock;
+      if(tipoSel==='salida'&&ns===0)showToast('🚨 ¡Agotado! '+mat.substring(0,25),'err');
+      else if(tipoSel==='salida'&&ns<=umbral)showToast('⚠️ Stock bajo: quedan '+ns,'warn');
+      else showToast(tipoSel==='salida'?'✓ SALIDA REGISTRADA':'✓ ENTRADA REGISTRADA','ok');
+    } else showToast(res?.error||'Error al registrar','err');
+  } catch(e){showToast('Error de conexión','err');setStatus('error');}
+  hideLoading();
+  document.getElementById('btn-reg').disabled=false;
+}
+
+function toggleNuevo() {
+  const f=document.getElementById('nuevo-form');
+  f.classList.toggle('show');
+}
+
+async function agregarNuevo() {
+  const nombre=document.getElementById('nuevo-nombre').value.trim();
+  const cat=document.getElementById('nuevo-cat').value;
+  const cant=parseInt(document.getElementById('nuevo-cantidad').value)||0;
+  if(!nombre){showToast('Escribe el nombre del elemento','err');return;}
+  if(stock[nombre]){showToast('Ese elemento ya existe','err');return;}
+  showLoading('Agregando elemento...');
+  try {
+    const res=await apiPost({action:'nuevoElemento',nombre,categoria:cat,cantidad:cant});
+    if(res&&res.ok){
+      stock[nombre]={cant,cat};
+      filtrarMateriales();
+      movimientos.unshift({id:Date.now(),tipo:'nuevo',material:nombre,cantidad:cant,hora:fmtHora(new Date()),fecha:fmtFecha(new Date()),cat});
+      renderHistPlanta();recalcAlertas();
+      document.getElementById('nuevo-nombre').value='';
+      document.getElementById('nuevo-cantidad').value=0;
+      document.getElementById('nuevo-form').classList.remove('show');
+      showToast('✓ ELEMENTO AGREGADO','ok');
+    } else showToast(res?.error||'Error al agregar','err');
+  } catch(e){showToast('Error de conexión','err');}
+  hideLoading();
+}
+
+function renderHistPlanta() {
+  const el=document.getElementById('hist-planta');
+  document.getElementById('count-movs').textContent=movimientos.length?movimientos.length+' registros':'';
+  if(!movimientos.length){el.innerHTML='<div class="empty">Sin movimientos aún</div>';return;}
+  el.innerHTML=movimientos.slice(0,15).map(m=>{
+    const ci=CATEGORIAS.indexOf(m.cat);
+    const badge=m.tipo==='salida'?'bs':m.tipo==='entrada'?'be':'bn';
+    const label=m.tipo==='salida'?'↑ SAL':m.tipo==='entrada'?'↓ ENT':'✚ NUEVO';
+    const cant=m.tipo==='nuevo'?'+'+m.cantidad:m.tipo==='salida'?'− '+m.cantidad:'+ '+m.cantidad;
+    const cls=m.tipo==='salida'?'neg':'pos';
+    return `<div class="mov-row">
+      <span class="mbadge ${badge}">${label}</span>
+      <div class="minfo">
+        <div class="mmat">${m.material}</div>
+        <div class="mcat"><span class="cat-pill ${CAT_COLORS[ci]||'cat-0'}">${m.cat}</span> · ${m.hora||''}</div>
+      </div>
+      <span class="mcant ${cls}">${cant}</span>
+    </div>`;
+  }).join('');
+}
+
+// INVENTARIO
+function setInvCat(cat) {
+  invCatActual=cat;
+  document.querySelectorAll('.cf-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('ic-'+cat).classList.add('active');
+  renderInventario();
+}
+
+function renderInventario() {
+  const busq=(document.getElementById('inv-search')?.value||'').toLowerCase();
+  const items=Object.entries(stock).filter(([n,v])=>{
+    if(invCatActual&&v.cat!==invCatActual)return false;
+    if(busq&&!n.toLowerCase().includes(busq))return false;
+    return true;
+  });
+  const total=items.length;
+  const cero=items.filter(([,v])=>v.cant===0).length;
+  const bajo=items.filter(([,v])=>v.cant>0&&v.cant<=umbral).length;
+  document.getElementById('inv-total').textContent=total;
+  document.getElementById('inv-cero').textContent=cero;
+  document.getElementById('inv-bajo').textContent=bajo;
+  const el=document.getElementById('inv-grid');
+  if(!items.length){el.innerHTML='<div class="empty">Sin resultados</div>';return;}
+  el.innerHTML=items.sort((a,b)=>a[0].localeCompare(b[0])).map(([n,v])=>{
+    const ci=CATEGORIAS.indexOf(v.cat);
+    const cls=v.cant===0?'stock-cero':v.cant<=umbral?'stock-bajo':'stock-ok';
+    return `<div class="inv-card ${cls}">
+      <div class="inv-card-name">${n}</div>
+      <span class="cat-pill inv-card-cat ${CAT_COLORS[ci]||'cat-0'}">${v.cat}</span>
+      <div class="inv-card-stock">
+        <span class="inv-card-num">${v.cant}</span>
+        <span class="inv-card-unit">unidades</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderOficina() {
+  const tots=movimientos.filter(m=>m.tipo==='salida').reduce((a,m)=>a+Number(m.cantidad),0);
+  const tote=movimientos.filter(m=>m.tipo==='entrada').reduce((a,m)=>a+Number(m.cantidad),0);
+  document.getElementById('m-salidas').textContent=tots;
+  document.getElementById('m-entradas').textContent=tote;
+  document.getElementById('m-movs').textContent=movimientos.length;
+  renderBarras();renderTabla();
+}
+
+function renderBarras() {
+  const el=document.getElementById('bar-chart');
+  const movsFiltrados=movimientos.filter(m=>m.tipo!=='nuevo');
+  if(!movsFiltrados.length){el.innerHTML='<div class="empty">Sin datos aún</div>';return;}
+  const agg={};
+  movsFiltrados.forEach(m=>{
+    if(!agg[m.material])agg[m.material]={s:0,e:0};
+    if(m.tipo==='salida')agg[m.material].s+=Number(m.cantidad);
+    else agg[m.material].e+=Number(m.cantidad);
+  });
+  const sorted=Object.entries(agg).sort((a,b)=>b[1].s-a[1].s).slice(0,8);
+  const maxS=Math.max(...sorted.map(x=>x[1].s),1);
+  const maxE=Math.max(...sorted.map(x=>x[1].e),1);
+  el.innerHTML=sorted.map(([mat,v])=>`
+    <div class="bar-item">
+      <div class="bar-label"><span>${mat}</span><span>${v.s>0?'−'+v.s:''}${v.e>0?' +'+v.e:''}</span></div>
+      ${v.s>0?`<div class="bar-track"><div class="bar-fill-s" style="width:${Math.round(v.s/maxS*100)}%"></div></div>`:''}
+      ${v.e>0?`<div class="bar-track" style="margin-top:2px"><div class="bar-fill-e" style="width:${Math.round(v.e/maxE*100)}%"></div></div>`:''}
+    </div>`).join('');
+}
+
+function renderTabla() {
+  const el=document.getElementById('tabla-wrapper');
+  const datos=filtroActual==='todos'?movimientos:movimientos.filter(m=>m.tipo===filtroActual);
+  if(!datos.length){el.innerHTML='<div class="empty">Sin movimientos aún</div>';return;}
+  el.innerHTML=`<table class="tabla">
+    <thead><tr><th>Fecha</th><th>Hora</th><th>Tipo</th><th>Material</th><th>Cat.</th><th>Cant.</th></tr></thead>
+    <tbody>${datos.map(m=>{
+      const ci=CATEGORIAS.indexOf(m.cat);
+      const badge=m.tipo==='salida'?'bs':m.tipo==='entrada'?'be':'bn';
+      const label=m.tipo==='salida'?'↑ SAL':m.tipo==='entrada'?'↓ ENT':'✚ NUEVO';
+      const color=m.tipo==='salida'?'var(--red)':'var(--green)';
+      const sign=m.tipo==='salida'?'−':'+';
+      return `<tr>
+        <td style="font-family:var(--mono)">${m.fecha||'—'}</td>
+        <td style="font-family:var(--mono)">${m.hora||'—'}</td>
+        <td><span class="mbadge ${badge}">${label}</span></td>
+        <td>${m.material}</td>
+        <td><span class="cat-pill ${CAT_COLORS[ci]||'cat-0'}">${(m.cat||'').substring(0,8)}</span></td>
+        <td style="font-weight:700;font-family:var(--mono);color:${color}">${sign} ${m.cantidad}</td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table>`;
+}
+
+function renderAlertas() {
+  const criticos=Object.entries(stock).filter(([,v])=>v.cant===0);
+  const bajos=Object.entries(stock).filter(([,v])=>v.cant>0&&v.cant<=umbral);
+  const elC=document.getElementById('lista-criticos');
+  const elB=document.getElementById('lista-bajos');
+  elC.innerHTML=criticos.length?criticos.map(([n,v])=>{
+    const ci=CATEGORIAS.indexOf(v.cat);
+    return `<div class="alerta-item alerta-critica">🚨 <strong>${n}</strong> — Sin stock · <span class="cat-pill ${CAT_COLORS[ci]||'cat-0'}">${v.cat}</span></div>`;
+  }).join(''):'<div class="empty">Sin ítems críticos ✓</div>';
+  elB.innerHTML=bajos.length?bajos.map(([n,v])=>{
+    const ci=CATEGORIAS.indexOf(v.cat);
+    return `<div class="alerta-item alerta-baja">⚠️ <strong>${n}</strong> — ${v.cant} unidades · <span class="cat-pill ${CAT_COLORS[ci]||'cat-0'}">${v.cat}</span></div>`;
+  }).join(''):'<div class="empty">Sin ítems en alerta ✓</div>';
+}
+
+function recalcAlertas() {
+  umbral=parseInt(document.getElementById('inp-umbral').value)||5;
+  document.getElementById('inp-umbral2').value=umbral;
+  const total=Object.entries(stock).filter(([,v])=>v.cant<=umbral).length;
+  const badge=document.getElementById('badge-alertas');
+  if(total>0){badge.style.display='inline';badge.textContent=total;}
+  else badge.style.display='none';
+  if(document.getElementById('panel-alertas').classList.contains('active'))renderAlertas();
+}
+
+function sincUmbral(from) {
+  umbral=parseInt(document.getElementById('inp-umbral'+from).value)||5;
+  document.getElementById('inp-umbral').value=umbral;
+  recalcAlertas();
+}
+
+function setFiltro(f) {
+  filtroActual=f;
+  document.querySelectorAll('.fbtn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('f-'+f).classList.add('active');
+  renderTabla();
+}
+
+function fmtHora(d){return d.toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});}
+function fmtFecha(d){return d.toLocaleDateString('es-CO',{day:'2-digit',month:'2-digit',year:'numeric'});}
+
+function showToast(msg,tipo){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='toast show '+(tipo||'ok');
+  clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2800);
+}
+
+// Auto-refresh cada 30s
+setInterval(async()=>{
+  try{
+    const [rS,rM]=await Promise.all([apiFetch({action:'getStock'}),apiFetch({action:'getMovimientos'})]);
+    if(rS&&rS.ok){stock=rS.stock;filtrarMateriales();updateStock();recalcAlertas();}
+    if(rM&&rM.ok)movimientos=rM.movimientos||[];
+    renderHistPlanta();
+    if(document.getElementById('panel-oficina').classList.contains('active'))renderOficina();
+    if(document.getElementById('panel-inventario').classList.contains('active'))renderInventario();
+  }catch(e){}
+},30000);
+</script>
+</body>
+</html>
